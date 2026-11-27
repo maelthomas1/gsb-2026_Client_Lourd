@@ -1,4 +1,4 @@
-package fr.em.gsbrh.utils;
+package fr.em.gsbrh.service;
 
 import java.util.HashMap;
 import fr.em.gsbrh.parser.FichierTexte;
