@@ -12,18 +12,22 @@ import java.util.UUID;
 public class GestionVisiteurs {
 
     private UtilisateurDao utilisateurDao;
+
     private FicheFraisDao ficheFraisDao;
 
+    // Constructeur par défaut : crée les DAO en utilisant la même connexion à la base
     public GestionVisiteurs() {
         this.utilisateurDao = new UtilisateurDao();
         this.ficheFraisDao = new FicheFraisDao();
     }
 
+    // Constructeur avec injection des DAO (pratique pour les tests ou partager des instances)
     public GestionVisiteurs(UtilisateurDao utilisateurDao, FicheFraisDao ficheFraisDao) {
         this.utilisateurDao = utilisateurDao;
         this.ficheFraisDao = ficheFraisDao;
     }
 
+    // Authentifie un utilisateur via son login et son mot de passe, ou renvoie null si invalide
     public Utilisateur seConnecter(String login, String mdp) {
         if (login == null || mdp == null) {
             return null;
@@ -34,10 +38,12 @@ public class GestionVisiteurs {
                 .orElse(null);
     }
 
+    // Récupère la liste des utilisateurs d'une région donnée
     public List<Utilisateur> consulterParRegion(String region) {
         return utilisateurDao.selectParRegion(region);
     }
 
+    // Recherche un utilisateur par nom et prénom
     public Utilisateur consulterParNomPrenom(String nom, String prenom) {
         if (nom == null || prenom == null) {
             return null;
@@ -48,17 +54,41 @@ public class GestionVisiteurs {
                 .orElse(null);
     }
 
+    // Récupère un utilisateur à partir de son identifiant
     public Utilisateur consulterParId(String idUtilisateur) {
         return utilisateurDao.selectParId(idUtilisateur);
     }
+    
+    // Génère un identifiant selon la nomenclature prévue (à adapter à la règle de ton sujet, ex. a12)
+    public String genererIdUtilisateur() {
+        // Récupère les identifiants existants pour trouver le prochain numéro disponible
+        int maxNum = 0;
+        for (Utilisateur u : utilisateurDao.selectTous()) {
+            String id = u.getIdUtilisateur();
+            if (id != null && id.length() > 1) {
+                try {
+                    int num = Integer.parseInt(id.substring(1));
+                    if (num > maxNum) {
+                        maxNum = num;
+                    }
+                } catch (NumberFormatException ignored) {
+                    // Ignore les identifiants qui ne suivent pas le format lettre + nombre
+                }
+            }
+        }
+        return "a" + (maxNum + 1);
+    }
 
+    // Prépare les champs manquants (id, login, mot de passe, mail) puis insère le visiteur en base
     public boolean enregistrerVisiteur(Utilisateur visiteur) {
         if (visiteur == null) {
             return false;
         }
+        // Génère un identifiant selon la règle métier si aucun id n'est renseigné
         if (visiteur.getIdUtilisateur() == null || visiteur.getIdUtilisateur().isBlank()) {
-            visiteur.setIdUtilisateur(UUID.randomUUID().toString().substring(0, 8));
+            visiteur.setIdUtilisateur(genererIdUtilisateur());
         }
+        // Génère automatiquement login, mot de passe et mail s'ils ne sont pas renseignés
         if (visiteur.getLogin() == null || visiteur.getLogin().isBlank()) {
             visiteur.setLogin(genererLogin(visiteur.getNom(), visiteur.getPrenom()));
         }
@@ -71,6 +101,7 @@ public class GestionVisiteurs {
         return utilisateurDao.insertUtilisateur(visiteur);
     }
 
+    // Met à jour les informations d'un visiteur existant
     public boolean modifierCoordonnees(Utilisateur visiteur) {
         if (visiteur == null || visiteur.getIdUtilisateur() == null) {
             return false;
@@ -78,6 +109,7 @@ public class GestionVisiteurs {
         return utilisateurDao.updateUtilisateur(visiteur);
     }
 
+    // Modifie uniquement la région d'un utilisateur puis sauvegarde en base
     public boolean changerRegion(String idUtilisateur, String region) {
         Utilisateur u = utilisateurDao.selectParId(idUtilisateur);
         if (u == null) {
@@ -87,13 +119,15 @@ public class GestionVisiteurs {
         return utilisateurDao.updateUtilisateur(u);
     }
 
+    // Supprime un visiteur uniquement s'il n'a aucune fiche de frais non remboursée
     public boolean supprimerVisiteur(String idUtilisateur) {
-        if (ficheFraisDao.aFichesNonRemboursees(idUtilisateur)) {
+        if (ficheFraisDao.visiteurFichesNonRemboursees(idUtilisateur)) {
             return false;
         }
         return utilisateurDao.deleteUtilisateur(idUtilisateur);
     }
 
+    // Génère un login au format "initialePrénom + nom" en minuscules sans accents
     public String genererLogin(String nom, String prenom) {
         String p = nettoyerChaine(prenom);
         String n = nettoyerChaine(nom);
@@ -101,20 +135,24 @@ public class GestionVisiteurs {
         return (initiale + n).toLowerCase(Locale.ROOT);
     }
 
+    // Génère un mot de passe aléatoire de 12 caractères alphanumériques
     public String genererMotDePasse() {
         return UUID.randomUUID().toString().replace("-", "").substring(0, 12);
     }
 
+    // Génère une adresse e-mail professionnelle au format "prenom.nom@gsb.fr"
     public String genererMail(String nom, String prenom) {
         String p = nettoyerChaine(prenom).toLowerCase(Locale.ROOT);
         String n = nettoyerChaine(nom).toLowerCase(Locale.ROOT);
         return p + "." + n + "@gsb.fr";
     }
 
+    // Supprime les accents et caractères spéciaux pour fiabiliser login et e-mail
     private String nettoyerChaine(String valeur) {
         if (valeur == null) {
             return "";
         }
+        // Décompose les caractères accentués puis retire les signes diacritiques (\p{M})
         String normalise = Normalizer.normalize(valeur.trim(), Normalizer.Form.NFD);
         return normalise.replaceAll("\\p{M}", "").replaceAll("[^a-zA-Z0-9]", "");
     }

@@ -15,14 +15,17 @@ public class UtilisateurDao {
 
     private Connection con;
 
+    // Constructeur par défaut : récupère automatiquement la connexion à la base
     public UtilisateurDao() {
         this.con = Database.getInstance();
     }
 
+    // Constructeur avec connexion injectée : permet de passer une connexion déjà ouverte
     public UtilisateurDao(Connection con) {
         this.con = con;
     }
 
+    // Recherche un utilisateur par son identifiant avec son rôle (LEFT JOIN si aucun rôle n'est défini)
     public Utilisateur selectParId(String idUtilisateur) {
         String sql = """
                 SELECT u.idUtilisateur, u.nom, u.prenom, u.login, u.mdp, u.adresse,
@@ -45,6 +48,7 @@ public class UtilisateurDao {
         return null;
     }
 
+    // Récupère tous les utilisateurs d'une région donnée, triés par nom puis prénom
     public List<Utilisateur> selectParRegion(String region) {
         List<Utilisateur> utilisateurs = new ArrayList<>();
         String sql = """
@@ -69,6 +73,16 @@ public class UtilisateurDao {
         return utilisateurs;
     }
 
+    // Charge d'abord l'utilisateur puis rattache ses fiches de frais via ficheFraisDao
+    public Utilisateur selectParIdAvecFiches(String idUtilisateur, FicheFraisDao ficheFraisDao) {
+        Utilisateur u = selectParId(idUtilisateur);
+        if (u != null && ficheFraisDao != null) {
+            ficheFraisDao.selectParVisiteur(u);
+        }
+        return u;
+    }
+
+    // Récupère l'ensemble des utilisateurs triés par nom puis prénom
     public List<Utilisateur> selectTous() {
         List<Utilisateur> utilisateurs = new ArrayList<>();
         String sql = """
@@ -90,6 +104,7 @@ public class UtilisateurDao {
         return utilisateurs;
     }
 
+    // Insère un nouvel utilisateur en base et renvoie vrai si au moins une ligne est ajoutée
     public boolean insertUtilisateur(Utilisateur u) {
         String sql = """
                 INSERT INTO utilisateur (
@@ -111,6 +126,7 @@ public class UtilisateurDao {
             ps.setString(11, u.getRegion());
             ps.setString(12, u.getNumTel());
             ps.setString(13, u.getNumFix());
+            // Récupère l'id du rôle uniquement si un rôle est associé
             ps.setString(14, u.getRole() != null ? u.getRole().getIdRole() : null);
             return ps.executeUpdate() > 0;
         } catch (SQLException e) {
@@ -118,6 +134,7 @@ public class UtilisateurDao {
         }
     }
 
+    // Met à jour les informations d'un utilisateur existant à partir de son idUtilisateur
     public boolean updateUtilisateur(Utilisateur u) {
         String sql = """
                 UPDATE utilisateur
@@ -147,6 +164,7 @@ public class UtilisateurDao {
         }
     }
 
+    // Supprime un utilisateur en base à partir de son identifiant
     public boolean deleteUtilisateur(String idUtilisateur) {
         String sql = "DELETE FROM utilisateur WHERE idUtilisateur = ?";
         try (PreparedStatement ps = con.prepareStatement(sql)) {
@@ -157,6 +175,7 @@ public class UtilisateurDao {
         }
     }
 
+    // Transforme la ligne courante du ResultSet en un objet Utilisateur complet avec son Role
     private Utilisateur mapUtilisateur(ResultSet rs) throws SQLException {
         Date sqlDate = rs.getDate("dateEmbauche");
         Utilisateur u = new Utilisateur(
@@ -174,6 +193,7 @@ public class UtilisateurDao {
                 rs.getString("numTel"),
                 rs.getString("numFix")
         );
+        // Associe l'objet Role si un identifiant de rôle est présent sur la ligne
         String idRole = rs.getString("idRole");
         if (idRole != null) {
             u.setRole(new Role(idRole, rs.getString("roleLibelle")));

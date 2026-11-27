@@ -10,22 +10,25 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class RoleDao {
-
     private Connection con;
 
+    // Constructeur par défaut : récupère automatiquement la connexion à la base
     public RoleDao() {
         this.con = Database.getInstance();
     }
 
+    // Constructeur avec connexion injectée : permet de passer une connexion déjà ouverte
     public RoleDao(Connection con) {
         this.con = con;
     }
 
+    // Recherche et renvoie un rôle à partir de son identifiant, ou null s'il n'existe pas
     public Role selectParId(String idRole) {
         String sql = "SELECT idRole, libelle FROM role WHERE idRole = ?";
         try (PreparedStatement ps = con.prepareStatement(sql)) {
             ps.setString(1, idRole);
             try (ResultSet rs = ps.executeQuery()) {
+                // Un seul rôle attendu car idRole est la clé primaire
                 if (rs.next()) {
                     return mapRole(rs);
                 }
@@ -36,11 +39,13 @@ public class RoleDao {
         return null;
     }
 
+    // Récupère la liste complète des rôles triée par libellé
     public List<Role> selectTous() {
         List<Role> roles = new ArrayList<>();
         String sql = "SELECT idRole, libelle FROM role ORDER BY libelle";
         try (PreparedStatement ps = con.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
+            // Parcourt chaque ligne retournée et l'ajoute à la liste
             while (rs.next()) {
                 roles.add(mapRole(rs));
             }
@@ -50,6 +55,7 @@ public class RoleDao {
         return roles;
     }
 
+    // Transforme la ligne courante du ResultSet en un objet Role Java
     private Role mapRole(ResultSet rs) throws SQLException {
         return new Role(
                 rs.getString("idRole"),

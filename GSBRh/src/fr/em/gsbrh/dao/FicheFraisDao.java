@@ -16,15 +16,38 @@ public class FicheFraisDao {
 
     private Connection con;
 
+    // Constructeur par défaut : récupère automatiquement la connexion JDBC
     public FicheFraisDao() {
         this.con = Database.getInstance();
     }
 
+    // Constructeur avec connexion injectée : utile pour les tests ou partager la même connexion
     public FicheFraisDao(Connection con) {
         this.con = con;
     }
 
+    // Récupère les fiches de frais d'un visiteur à partir de son identifiant
     public List<FicheFrais> selectParVisiteur(String idUtilisateur) {
+        return chargerFichesParId(idUtilisateur, null);
+    }
+
+    // Récupère les fiches d'un utilisateur déjà chargé et les rattache à son objet en mémoire
+    public List<FicheFrais> selectParVisiteur(Utilisateur utilisateur) {
+        if (utilisateur == null || utilisateur.getIdUtilisateur() == null) {
+            return new ArrayList<>();
+        }
+        List<FicheFrais> fiches = chargerFichesParId(utilisateur.getIdUtilisateur(), utilisateur);
+        for (FicheFrais fiche : fiches) {
+            fiche.setUtilisateur(utilisateur);
+            if (!utilisateur.getFichesFrais().contains(fiche)) {
+                utilisateur.getFichesFrais().add(fiche);
+            }
+        }
+        return fiches;
+    }
+
+    // Exécute la requête SQL de sélection des fiches d'un visiteur triées de la plus récente à la plus ancienne
+    private List<FicheFrais> chargerFichesParId(String idUtilisateur, Utilisateur utilisateurExistant) {
         List<FicheFrais> fiches = new ArrayList<>();
         String sql = """
                 SELECT f.idFiche, f.annee, f.mois, f.nbJustificatifs, f.montantValide, f.dateModif,
@@ -37,8 +60,9 @@ public class FicheFraisDao {
         try (PreparedStatement ps = con.prepareStatement(sql)) {
             ps.setString(1, idUtilisateur);
             try (ResultSet rs = ps.executeQuery()) {
+                // Convertit chaque ligne retournée en objet FicheFrais
                 while (rs.next()) {
-                    fiches.add(mapFicheFrais(rs));
+                    fiches.add(mapFicheFrais(rs, utilisateurExistant));
                 }
             }
         } catch (SQLException e) {
@@ -47,7 +71,8 @@ public class FicheFraisDao {
         return fiches;
     }
 
-    public boolean aFichesNonRemboursees(String idUtilisateur) {
+    // Vérifie si le visiteur possède au moins une fiche dont l'état est différent de 'RB' (Remboursée)
+    public boolean visiteurFichesNonRemboursees(String idUtilisateur) {
         String sql = """
                 SELECT COUNT(*)
                 FROM fichefrais
@@ -58,6 +83,7 @@ public class FicheFraisDao {
             ps.setString(1, idUtilisateur);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
+                    // Vrai s'il existe au moins une fiche non remboursée
                     return rs.getInt(1) > 0;
                 }
             }
@@ -67,6 +93,7 @@ public class FicheFraisDao {
         return false;
     }
 
+    // Insère une nouvelle fiche de frais en base de données
     public boolean insertFicheFrais(FicheFrais fiche) {
         String sql = """
                 INSERT INTO fichefrais (
@@ -79,7 +106,9 @@ public class FicheFraisDao {
             ps.setInt(3, fiche.getMois());
             ps.setInt(4, fiche.getNbJustificatifs());
             ps.setDouble(5, fiche.getMontantValide());
+            // Convertit LocalDate en java.sql.Date pour JDBC
             ps.setDate(6, fiche.getDateModif() != null ? Date.valueOf(fiche.getDateModif()) : null);
+            // Attribue l'état 'CR' (Créée) par défaut si aucun état n'est précisé
             ps.setString(7, fiche.getEtatFrais() != null ? fiche.getEtatFrais().getIdEtat() : "CR");
             return ps.executeUpdate() > 0;
         } catch (SQLException e) {
@@ -87,6 +116,7 @@ public class FicheFraisDao {
         }
     }
 
+    // Met à jour une fiche de frais existante à partir de son idFiche
     public boolean updateFicheFrais(FicheFrais fiche) {
         String sql = """
                 UPDATE fichefrais
@@ -107,6 +137,7 @@ public class FicheFraisDao {
         }
     }
 
+    // Supprime une fiche de frais en base à partir de son identifiant
     public boolean deleteFicheFrais(long idFiche) {
         String sql = "DELETE FROM fichefrais WHERE idFiche = ?";
         try (PreparedStatement ps = con.prepareStatement(sql)) {
@@ -117,7 +148,9 @@ public class FicheFraisDao {
         }
     }
 
-    private FicheFrais mapFicheFrais(ResultSet rs) throws SQLException {
+    // Transforme la ligne courante du ResultSet SQL en un objet FicheFrais Java
+    private FicheFrais mapFicheFrais(ResultSet rs, Utilisateur utilisateurExistant) throws SQLException {
+        // Convertit la date SQL en LocalDate si elle n'est pas nulle
         Date sqlDate = rs.getDate("dateModif");
         FicheFrais fiche = new FicheFrais(
                 rs.getLong("idFiche"),
@@ -128,13 +161,19 @@ public class FicheFraisDao {
                 sqlDate != null ? sqlDate.toLocalDate() : null
         );
 
-        String idUser = rs.getString("idVisiteur");
-        if (idUser != null) {
-            Utilisateur u = new Utilisateur();
-            u.setIdUtilisateur(idUser);
-            fiche.setUtilisateur(u);
+        // Associe l'utilisateur déjà chargé si disponible, sinon crée un objet minimal avec l'idVisiteur
+        if (utilisateurExistant != null) {
+            fiche.setUtilisateur(utilisateurExistant);
+        } else {
+            String idUser = rs.getString("idVisiteur");
+            if (idUser != null) {
+                Utilisateur u = new Utilisateur();
+                u.setIdUtilisateur(idUser);
+                fiche.setUtilisateur(u);
+            }
         }
 
+        // Associe l'état de la fiche si un identifiant d'état est présent
         String idEtat = rs.getString("idEtat");
         if (idEtat != null) {
             fiche.setEtatFrais(new EtatFrais(idEtat, rs.getString("etatLibelle")));
