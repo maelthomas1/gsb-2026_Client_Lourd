@@ -1,7 +1,9 @@
 package fr.em.gsbrh.service;
 
 import fr.em.gsbrh.dao.FicheFraisDao;
+import fr.em.gsbrh.dao.RoleDao;
 import fr.em.gsbrh.dao.UtilisateurDao;
+import fr.em.gsbrh.model.Role;
 import fr.em.gsbrh.model.Utilisateur;
 import fr.em.gsbrh.utils.RegionUtils;
 
@@ -87,6 +89,13 @@ public class GestionVisiteurs {
     public boolean enregistrerVisiteur(Utilisateur visiteur) {
         if (visiteur == null) {
             return false;
+        }
+    // Attribue le rôle visiteur par défaut si aucun rôle n'est renseigné
+        if (visiteur.getRole() == null) {
+            Role roleParDefaut = new RoleDao().selectParId("VIS");
+            if (roleParDefaut != null) {
+                visiteur.setRole(roleParDefaut);
+            }
         }
         // Génère un identifiant selon la règle métier si aucun id n'est renseigné
         if (visiteur.getIdUtilisateur() == null || visiteur.getIdUtilisateur().isBlank()) {
