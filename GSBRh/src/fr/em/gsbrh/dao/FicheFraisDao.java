@@ -2,6 +2,8 @@ package fr.em.gsbrh.dao;
 
 import fr.em.gsbrh.model.EtatFrais;
 import fr.em.gsbrh.model.FicheFrais;
+import fr.em.gsbrh.model.FraisForfait;
+import fr.em.gsbrh.model.LigneFraisForfait;
 import fr.em.gsbrh.model.Utilisateur;
 
 import java.sql.Connection;
@@ -12,8 +14,10 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 
-public class FicheFraisDao {
+// DAO gérant les opérations SQL sur la table fichefrais
+public class FicheFraisDao implements DAO<FicheFrais, Long> {
 
+    // Connexion JDBC utilisée pour exécuter les requêtes SQL
     private Connection con;
 
     // Constructeur par défaut : récupère automatiquement la connexion JDBC
@@ -24,6 +28,55 @@ public class FicheFraisDao {
     // Constructeur avec connexion injectée : utile pour les tests ou partager la même connexion
     public FicheFraisDao(Connection con) {
         this.con = con;
+    }
+
+    // Recherche une fiche de frais par son identifiant
+    @Override
+    public FicheFrais selectParId(Long idFiche) {
+        String sql = """
+                SELECT f.idFiche, f.annee, f.mois, f.nbJustificatifs, f.montantValide, f.dateModif,
+                       f.idVisiteur, e.idEtat, e.libelle AS etatLibelle
+                FROM fichefrais f
+                LEFT JOIN etatfrais e ON f.idEtat = e.idEtat
+                WHERE f.idFiche = ?
+                """;
+        try (PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setLong(1, idFiche);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    FicheFrais fiche = mapFicheFrais(rs, null);
+                    fiche.setLignesFraisForfait(selectLignesForfaitParFiche(fiche.getIdFiche()));
+                    return fiche;
+                }
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Erreur lors de la sélection de la fiche de frais " + idFiche, e);
+        }
+        return null;
+    }
+
+    // Récupère toutes les fiches de frais triées de la plus récente à la plus ancienne
+    @Override
+    public List<FicheFrais> selectTous() {
+        List<FicheFrais> fiches = new ArrayList<>();
+        String sql = """
+                SELECT f.idFiche, f.annee, f.mois, f.nbJustificatifs, f.montantValide, f.dateModif,
+                       f.idVisiteur, e.idEtat, e.libelle AS etatLibelle
+                FROM fichefrais f
+                LEFT JOIN etatfrais e ON f.idEtat = e.idEtat
+                ORDER BY f.annee DESC, f.mois DESC
+                """;
+        try (PreparedStatement ps = con.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                FicheFrais fiche = mapFicheFrais(rs, null);
+                fiche.setLignesFraisForfait(selectLignesForfaitParFiche(fiche.getIdFiche()));
+                fiches.add(fiche);
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Erreur lors de la récupération de toutes les fiches de frais", e);
+        }
+        return fiches;
     }
 
     // Récupère les fiches de frais d'un visiteur à partir de son identifiant
@@ -60,15 +113,48 @@ public class FicheFraisDao {
         try (PreparedStatement ps = con.prepareStatement(sql)) {
             ps.setString(1, idUtilisateur);
             try (ResultSet rs = ps.executeQuery()) {
-                // Convertit chaque ligne retournée en objet FicheFrais
+                // Convertit chaque ligne en FicheFrais et charge ses lignes de frais forfait
                 while (rs.next()) {
-                    fiches.add(mapFicheFrais(rs, utilisateurExistant));
+                    FicheFrais fiche = mapFicheFrais(rs, utilisateurExistant);
+                    fiche.setLignesFraisForfait(selectLignesForfaitParFiche(fiche.getIdFiche()));
+                    fiches.add(fiche);
                 }
             }
         } catch (SQLException e) {
             throw new RuntimeException("Erreur lors de la récupération des fiches de frais de " + idUtilisateur, e);
         }
         return fiches;
+    }
+
+    // Charge les lignes de frais forfait d'une fiche avec leur tarif (FraisForfait)
+    private List<LigneFraisForfait> selectLignesForfaitParFiche(long idFiche) {
+        List<LigneFraisForfait> lignes = new ArrayList<>();
+        String sql = """
+                SELECT l.quantite, ff.idFraisForfait, ff.libelle, ff.montant
+                FROM lignefraisforfait l
+                INNER JOIN fraisforfait ff ON l.idFraisForfait = ff.idFraisForfait
+                WHERE l.idFiche = ?
+                """;
+        try (PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setLong(1, idFiche);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    // Construit le type de forfait et son montant unitaire
+                    FraisForfait ff = new FraisForfait(
+                            rs.getString("idFraisForfait"),
+                            rs.getString("libelle"),
+                            rs.getDouble("montant")
+                    );
+                    // Associe la quantité et le forfait à la ligne
+                    LigneFraisForfait ligne = new LigneFraisForfait(rs.getInt("quantite"));
+                    ligne.setFraisForfait(ff);
+                    lignes.add(ligne);
+                }
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Erreur lors du chargement des lignes forfait de la fiche " + idFiche, e);
+        }
+        return lignes;
     }
 
     // Vérifie si le visiteur possède au moins une fiche dont l'état est différent de 'RB' (Remboursée)
@@ -94,7 +180,8 @@ public class FicheFraisDao {
     }
 
     // Insère une nouvelle fiche de frais en base de données
-    public boolean insertFicheFrais(FicheFrais fiche) {
+    @Override
+    public boolean insert(FicheFrais fiche) {
         String sql = """
                 INSERT INTO fichefrais (
                     idVisiteur, annee, mois, nbJustificatifs, montantValide, dateModif, idEtat
@@ -117,7 +204,8 @@ public class FicheFraisDao {
     }
 
     // Met à jour une fiche de frais existante à partir de son idFiche
-    public boolean updateFicheFrais(FicheFrais fiche) {
+    @Override
+    public boolean update(FicheFrais fiche) {
         String sql = """
                 UPDATE fichefrais
                 SET annee = ?, mois = ?, nbJustificatifs = ?, montantValide = ?, dateModif = ?, idEtat = ?
@@ -138,7 +226,8 @@ public class FicheFraisDao {
     }
 
     // Supprime une fiche de frais en base à partir de son identifiant
-    public boolean deleteFicheFrais(long idFiche) {
+    @Override
+    public boolean delete(Long idFiche) {
         String sql = "DELETE FROM fichefrais WHERE idFiche = ?";
         try (PreparedStatement ps = con.prepareStatement(sql)) {
             ps.setLong(1, idFiche);

@@ -9,7 +9,10 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 
-public class RoleDao {
+// DAO gérant la lecture des rôles en base de données (table role)
+public class RoleDao implements DAO<Role, String> {
+
+    // Connexion JDBC utilisée pour exécuter les requêtes SQL
     private Connection con;
 
     // Constructeur par défaut : récupère automatiquement la connexion à la base
@@ -23,6 +26,7 @@ public class RoleDao {
     }
 
     // Recherche et renvoie un rôle à partir de son identifiant, ou null s'il n'existe pas
+    @Override
     public Role selectParId(String idRole) {
         String sql = "SELECT idRole, libelle FROM role WHERE idRole = ?";
         try (PreparedStatement ps = con.prepareStatement(sql)) {
@@ -40,6 +44,7 @@ public class RoleDao {
     }
 
     // Récupère la liste complète des rôles triée par libellé
+    @Override
     public List<Role> selectTous() {
         List<Role> roles = new ArrayList<>();
         String sql = "SELECT idRole, libelle FROM role ORDER BY libelle";
@@ -53,6 +58,24 @@ public class RoleDao {
             throw new RuntimeException("Erreur lors de la récupération des rôles", e);
         }
         return roles;
+    }
+
+    // Table de référence : l'insertion n'est pas prévue via RoleDao
+    @Override
+    public boolean insert(Role obj) {
+        throw new UnsupportedOperationException("L'insertion d'un rôle n'est pas supportée");
+    }
+
+    // Table de référence : la mise à jour n'est pas prévue via RoleDao
+    @Override
+    public boolean update(Role obj) {
+        throw new UnsupportedOperationException("La mise à jour d'un rôle n'est pas supportée");
+    }
+
+    // Table de référence : la suppression n'est pas prévue via RoleDao
+    @Override
+    public boolean delete(String idRole) {
+        throw new UnsupportedOperationException("La suppression d'un rôle n'est pas supportée");
     }
 
     // Transforme la ligne courante du ResultSet en un objet Role Java

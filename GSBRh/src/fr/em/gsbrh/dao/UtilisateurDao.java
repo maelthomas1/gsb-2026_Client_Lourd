@@ -11,8 +11,10 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 
-public class UtilisateurDao {
+// DAO gérant les requêtes SQL sur la table utilisateur et son rôle associé
+public class UtilisateurDao implements DAO<Utilisateur, String> {
 
+    // Connexion JDBC utilisée pour exécuter les requêtes SQL
     private Connection con;
 
     // Constructeur par défaut : récupère automatiquement la connexion à la base
@@ -26,6 +28,7 @@ public class UtilisateurDao {
     }
 
     // Recherche un utilisateur par son identifiant avec son rôle (LEFT JOIN si aucun rôle n'est défini)
+    @Override
     public Utilisateur selectParId(String idUtilisateur) {
         String sql = """
                 SELECT u.idUtilisateur, u.nom, u.prenom, u.login, u.mdp, u.adresse,
@@ -83,6 +86,7 @@ public class UtilisateurDao {
     }
 
     // Récupère l'ensemble des utilisateurs triés par nom puis prénom
+    @Override
     public List<Utilisateur> selectTous() {
         List<Utilisateur> utilisateurs = new ArrayList<>();
         String sql = """
@@ -105,7 +109,8 @@ public class UtilisateurDao {
     }
 
     // Insère un nouvel utilisateur en base et renvoie vrai si au moins une ligne est ajoutée
-    public boolean insertUtilisateur(Utilisateur u) {
+    @Override
+    public boolean insert(Utilisateur u) {
         String sql = """
                 INSERT INTO utilisateur (
                     idUtilisateur, nom, prenom, login, mdp, adresse, cp, ville,
@@ -121,6 +126,7 @@ public class UtilisateurDao {
             ps.setString(6, u.getAdresse());
             ps.setString(7, u.getCp());
             ps.setString(8, u.getVille());
+            // Convertit LocalDate en java.sql.Date si présente
             ps.setDate(9, u.getDateEmbauche() != null ? Date.valueOf(u.getDateEmbauche()) : null);
             ps.setString(10, u.getMail());
             ps.setString(11, u.getRegion());
@@ -135,7 +141,8 @@ public class UtilisateurDao {
     }
 
     // Met à jour les informations d'un utilisateur existant à partir de son idUtilisateur
-    public boolean updateUtilisateur(Utilisateur u) {
+    @Override
+    public boolean update(Utilisateur u) {
         String sql = """
                 UPDATE utilisateur
                 SET nom = ?, prenom = ?, login = ?, mdp = ?, adresse = ?, cp = ?,
@@ -165,7 +172,8 @@ public class UtilisateurDao {
     }
 
     // Supprime un utilisateur en base à partir de son identifiant
-    public boolean deleteUtilisateur(String idUtilisateur) {
+    @Override
+    public boolean delete(String idUtilisateur) {
         String sql = "DELETE FROM utilisateur WHERE idUtilisateur = ?";
         try (PreparedStatement ps = con.prepareStatement(sql)) {
             ps.setString(1, idUtilisateur);

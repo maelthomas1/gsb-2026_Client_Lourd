@@ -3,16 +3,20 @@ package fr.em.gsbrh.service;
 import fr.em.gsbrh.dao.FicheFraisDao;
 import fr.em.gsbrh.dao.UtilisateurDao;
 import fr.em.gsbrh.model.Utilisateur;
+import fr.em.gsbrh.utils.RegionUtils;
 
 import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
+// Classe métier gérant les opérations RH et les règles liées aux visiteurs
 public class GestionVisiteurs {
 
+    // DAO utilisé pour lire et modifier les utilisateurs en base
     private UtilisateurDao utilisateurDao;
 
+    // DAO utilisé pour vérifier l'état des fiches de frais d'un visiteur
     private FicheFraisDao ficheFraisDao;
 
     // Constructeur par défaut : crée les DAO en utilisant la même connexion à la base
@@ -58,7 +62,7 @@ public class GestionVisiteurs {
     public Utilisateur consulterParId(String idUtilisateur) {
         return utilisateurDao.selectParId(idUtilisateur);
     }
-    
+
     // Génère un identifiant selon la nomenclature prévue (à adapter à la règle de ton sujet, ex. a12)
     public String genererIdUtilisateur() {
         // Récupère les identifiants existants pour trouver le prochain numéro disponible
@@ -79,7 +83,7 @@ public class GestionVisiteurs {
         return "a" + (maxNum + 1);
     }
 
-    // Prépare les champs manquants (id, login, mot de passe, mail) puis insère le visiteur en base
+    // Prépare les champs manquants (id, login, mot de passe, mail, région) puis insère le visiteur
     public boolean enregistrerVisiteur(Utilisateur visiteur) {
         if (visiteur == null) {
             return false;
@@ -98,15 +102,29 @@ public class GestionVisiteurs {
         if (visiteur.getMail() == null || visiteur.getMail().isBlank()) {
             visiteur.setMail(genererMail(visiteur.getNom(), visiteur.getPrenom()));
         }
-        return utilisateurDao.insertUtilisateur(visiteur);
+        // Assigne automatiquement la région à partir des 2 premiers chiffres du code postal si absente
+        if ((visiteur.getRegion() == null || visiteur.getRegion().isBlank()) && visiteur.getCp() != null) {
+            String regionCalculee = RegionUtils.determinerRegionDepuisCp(visiteur.getCp());
+            if (regionCalculee != null) {
+                visiteur.setRegion(regionCalculee);
+            }
+        }
+        return utilisateurDao.insert(visiteur);
     }
 
-    // Met à jour les informations d'un visiteur existant
+    // Met à jour les informations d'un visiteur existant et recalcule la région si nécessaire
     public boolean modifierCoordonnees(Utilisateur visiteur) {
         if (visiteur == null || visiteur.getIdUtilisateur() == null) {
             return false;
         }
-        return utilisateurDao.updateUtilisateur(visiteur);
+        // Met à jour automatiquement la région selon le code postal si elle n'est pas forcée
+        if ((visiteur.getRegion() == null || visiteur.getRegion().isBlank()) && visiteur.getCp() != null) {
+            String regionCalculee = RegionUtils.determinerRegionDepuisCp(visiteur.getCp());
+            if (regionCalculee != null) {
+                visiteur.setRegion(regionCalculee);
+            }
+        }
+        return utilisateurDao.update(visiteur);
     }
 
     // Modifie uniquement la région d'un utilisateur puis sauvegarde en base
@@ -116,7 +134,7 @@ public class GestionVisiteurs {
             return false;
         }
         u.setRegion(region);
-        return utilisateurDao.updateUtilisateur(u);
+        return utilisateurDao.update(u);
     }
 
     // Supprime un visiteur uniquement s'il n'a aucune fiche de frais non remboursée
@@ -124,7 +142,7 @@ public class GestionVisiteurs {
         if (ficheFraisDao.visiteurFichesNonRemboursees(idUtilisateur)) {
             return false;
         }
-        return utilisateurDao.deleteUtilisateur(idUtilisateur);
+        return utilisateurDao.delete(idUtilisateur);
     }
 
     // Génère un login au format "initialePrénom + nom" en minuscules sans accents
