@@ -11,6 +11,6 @@ public class Main {
 
         System.out.println("Application GSBRh initialisée.");
         System.out.println("Nombre de visiteurs (Occitanie) : " + gestionVisiteurs.consulterParRegion("Occitanie").size());
-        System.out.println("Moyenne forfait par région (mois 5) : " + statistiquesFrais.moyenneForfaitParRegion(5));
+        System.out.println("Moyenne forfait par région (mois 5) : " + statistiquesFrais.moyenneForfaitParRegion(2026, 5));
     }
 }
